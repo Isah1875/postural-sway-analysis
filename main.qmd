@@ -1,0 +1,115 @@
+---
+title: "Postural Sway Analysis: Eyes Open vs. Eyes Closed"
+author: "Isah Dadiga"
+date: "2026-12-21"
+output:
+  html_document:
+    toc: true
+    theme: flatly
+---
+
+# Title Page
+
+**Project:** Postural Sway Analysis: Eyes Open vs. Eyes Closed  
+**Student:** Isah Dadiga  
+**Program:** M1 DigiMove, Université de Montpellier  
+**Course:** Python-R-Git  
+**Date:** December 2026  
+
+**GitHub Repository:** https://github.com/Isah1875/postural-sway-analysis
+
+---
+
+# 1. Setup
+
+```{r setup, include=FALSE}
+library(ggplot2)
+library(dplyr)
+df <- read.csv("results/processed_sway_data.csv")
+```
+
+```{r check, echo=TRUE}
+head(df)
+```
+
+# 2. Time Series Visualization
+
+This plot shows the first 5 seconds of the filtered COP X position. We expect the Eyes Closed condition to show larger movements.
+
+```{r time-series-plot, fig.width=8, fig.height=4}
+# Filter the data to keep only the first 5 seconds (500 samples at 100Hz)
+df_5sec <- df %>% filter(Time_s <= 5)
+
+# Create the plot
+ggplot(df_5sec, aes(x = Time_s, y = COP_X_filtered_mm, color = Condition)) +
+  geom_line(size = 0.8) +
+  labs(title = "Filtered COP X Position (First 5 Seconds)",
+       x = "Time (seconds)",
+       y = "COP X Position (mm)",
+       color = "Condition") +
+  theme_minimal()
+```
+
+# 3. Box Plot Visualization
+
+This plot summarizes the total sway speed. We calculate the absolute velocity and compare the two conditions.
+
+```{r box-plot, fig.width=6, fig.height=5}
+# 1. Calculate the total absolute velocity for every data point
+# (Using the Pythagorean theorem: square root of X velocity squared + Y velocity squared)
+df$Total_Velocity <- sqrt(df$COP_X_vel_mm_s^2 + df$COP_Y_vel_mm_s^2)
+
+# 2. Create the box plot
+ggplot(df, aes(x = Condition, y = Total_Velocity, fill = Condition)) +
+  geom_boxplot() +
+  labs(title = "Total Sway Velocity by Condition",
+       x = "Condition",
+       y = "Total Velocity (mm/s)",
+       fill = "Condition") +
+  theme_minimal()
+```
+
+# 4. QQ Plot (Normality Check)
+
+This plot checks if the sway velocity data follows a normal distribution (a bell curve).
+
+```{r qq-plot, fig.width=8, fig.height=4}
+# We use facet_wrap to show both conditions side-by-side
+ggplot(df, aes(sample = Total_Velocity)) +
+  stat_qq(color = "red") +
+  stat_qq_line(color = "blue") +
+  facet_wrap(~Condition) +
+  labs(title = "QQ Plot: Checking Normality of Sway Velocity",
+       x = "Theoretical Quantiles",
+       y = "Sample Quantiles") +
+  theme_minimal()
+```
+
+# 5. Statistical Analysis
+
+Since the QQ plot showed our data has outliers (non-normal distribution), we use a Wilcoxon Rank-Sum test instead of a standard t-test.
+
+```{r stats-test}
+# Perform the Wilcoxon test comparing Total Velocity between the two conditions
+test_result <- wilcox.test(Total_Velocity ~ Condition, data = df)
+
+# Print the result
+print(test_result)
+```
+
+# 6. Interpretation and Discussion
+
+The Wilcoxon Rank-Sum test confirmed a highly significant difference in sway velocity between conditions (p < 2.2e-16). Physiologically, this matches the established literature: removing visual feedback forces the body to rely more on vestibular and proprioceptive systems, increasing postural sway.
+
+## Limitations
+
+- The data is **simulated** (a random walk), not recorded from a real force plate. Real COP signals contain more structure and lower-frequency drift.
+- Only a single subject is modelled, so inter-subject variability is not captured.
+- The outliers visible in the box plot and QQ plot suggest the velocity metric is sensitive to abrupt simulated jumps.
+
+## Improvements
+
+- Replace the simulation with a real public dataset (e.g., PhysioNet balance data).
+- Add multiple subjects and use a mixed-effects model to handle repeated measures.
+- Apply a stricter low-pass filter or smooth the velocity to reduce outlier effects.
+```
